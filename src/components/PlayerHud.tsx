@@ -123,9 +123,9 @@ export function PlayerHud({ label, player, blips, compact = false, secretPrompt 
 
       {/* Objective capture progress */}
       {player.nearObjective && (
-        <div className="absolute left-1/2 bottom-24 -translate-x-1/2 w-48 bg-[#0e1211]/88 border border-[#56615a] p-2">
+        <div className="absolute left-1/2 bottom-24 -translate-x-1/2 w-56 bg-[#0e1211]/88 border border-[#56615a] p-2">
           <div className="text-[11px] text-[#e6b84c] text-center mb-1">
-            Securing Objective
+            {player.objectiveActionLabel || 'Securing Objective'}… {Math.round(player.objectiveProgress * 100)}%
           </div>
           <div className="h-1.5 bg-[#222826]">
             <div

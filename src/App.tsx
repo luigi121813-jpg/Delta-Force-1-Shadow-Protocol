@@ -16,6 +16,7 @@ import { GameEngine } from './game/GameEngine';
 import {
   BUILT_IN_MAPS,
   CAMPAIGN_MISSIONS,
+  OBJECTIVE_TYPE_LABELS,
   loadLocalCustomMaps,
   saveClearedMissions,
   saveLocalCustomMaps,
@@ -307,6 +308,10 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
+      if (introTimerRef.current !== null) {
+        window.clearTimeout(introTimerRef.current);
+        introTimerRef.current = null;
+      }
       ps1Audio.stopMenuMusic();
       engine.dispose();
       engineRef.current = null;
@@ -670,8 +675,13 @@ export default function App() {
           {/* Top-Center Mission / Multiplayer Strip */}
           {snap.mode === 'campaign' && snap.campaign && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-[#0e1211]/82 border border-[#3a4240] px-4 py-1.5 text-center">
-              <div className="text-xs font-mono-tech text-[#e6b84c] tracking-wide">
-                {snap.campaign.missionTitle}
+              <div className="flex items-center justify-center gap-2 text-xs font-mono-tech text-[#e6b84c] tracking-wide">
+                <span>{snap.campaign.missionTitle}</span>
+                {snap.campaign.objectiveType && (
+                  <span className="text-[10px] text-[#58d4e8] border border-[#58d4e8]/50 px-1.5 py-0.5 leading-none">
+                    {OBJECTIVE_TYPE_LABELS[snap.campaign.objectiveType]}
+                  </span>
+                )}
               </div>
               <div className="text-[11px] font-mono-tech text-[#cfd6d0] mt-0.5">
                 Wave {snap.campaign.wave}/{snap.campaign.totalWaves} · Hostiles: {snap.campaign.enemiesRemaining}

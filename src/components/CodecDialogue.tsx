@@ -2,6 +2,7 @@ import { DialogueLine, SpeakerId } from '../game/types';
 import vancePortrait from '../assets/images/portrait_vance_1798748785657.jpg';
 import kowalskiPortrait from '../assets/images/portrait_kowalski_1798748785783.jpg';
 import sablePortrait from '../assets/images/portrait_sable_1798748785915.jpg';
+import murdocPortrait from '../assets/images/portrait_murdoc_1798750979342.jpg';
 import enemyPortrait from '../assets/images/portrait_enemy_1798748794576.jpg';
 
 interface CodecDialogueProps {
@@ -24,6 +25,11 @@ const SPEAKER_META: Record<SpeakerId, { portrait: string; accent: string; bg: st
     portrait: sablePortrait,
     accent: '#c9a66b',
     bg: '#181e20',
+  },
+  murdoc: {
+    portrait: murdocPortrait,
+    accent: '#58d4e8',
+    bg: '#162024',
   },
   enemy: {
     portrait: enemyPortrait,

@@ -143,7 +143,15 @@ export interface CustomMapData {
   updatedAt?: number;
 }
 
-export type SpeakerId = 'vance' | 'kowalski' | 'sable' | 'enemy';
+export type SpeakerId = 'vance' | 'kowalski' | 'sable' | 'murdoc' | 'enemy';
+
+export type MissionObjectiveType =
+  | 'clear_base'
+  | 'hack'
+  | 'demolition'
+  | 'intel'
+  | 'sabotage'
+  | 'secure';
 
 export interface DialogueLine {
   id: string;
@@ -176,6 +184,7 @@ export interface PlayerHudState {
   score: number;
   nearObjective: boolean;
   objectiveProgress: number; // 0..1
+  objectiveActionLabel?: string;
   x: number;
   z: number;
   yaw: number;
@@ -199,6 +208,8 @@ export interface CampaignState {
   missionIndex: number; // 0, 1, 2 or -1 custom
   missionTitle: string;
   objectiveLabel: string;
+  objectiveType?: MissionObjectiveType;
+  objectiveActionLabel?: string;
   objectivesDone: number;
   objectivesTotal: number;
   enemiesRemaining: number;

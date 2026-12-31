@@ -20,6 +20,9 @@ class PS1AudioEngine {
   private menuDroneOsc1: OscillatorNode | null = null;
   private menuDroneOsc2: OscillatorNode | null = null;
   private menuEchoBus: GainNode | null = null;
+  private radioGritTimer: number | null = null;
+  private speechFallbackTimer: number | null = null;
+  private activeUtteranceId = 0;
 
   public unlock(): void {
     if (this.ctx) {
@@ -53,6 +56,9 @@ class PS1AudioEngine {
 
   public setMuted(m: boolean): void {
     this.muted = m;
+    if (m) {
+      this.stopSpeechSynthesis();
+    }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(m ? 0 : this.volume, this.ctx.currentTime, 0.04);
     }
@@ -61,6 +67,9 @@ class PS1AudioEngine {
   public setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
     this.muted = this.volume <= 0.001;
+    if (this.muted) {
+      this.stopSpeechSynthesis();
+    }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.04);
     }
@@ -369,41 +378,107 @@ class PS1AudioEngine {
     beep.stop(now + 0.05);
   }
 
-  /**
-   * Speaks dialogue using a quantized PS1 ADPCM-style formant soundfont.
-   * Each character/syllable triggers a short band-passed pitched buzz with
-   * speaker-specific pitch contour and crackling radio static.
-   */
-  public speakDialogue(
+  private stopSpeechSynthesis(): void {
+    this.activeUtteranceId += 1;
+    if (this.radioGritTimer !== null) {
+      window.clearInterval(this.radioGritTimer);
+      this.radioGritTimer = null;
+    }
+    if (this.speechFallbackTimer !== null) {
+      window.clearTimeout(this.speechFallbackTimer);
+      this.speechFallbackTimer = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore synthesis cancel errors
+      }
+    }
+  }
+
+  private playRadioStaticTick(intensity = 0.035): void {
+    if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1450 + Math.random() * 900;
+    filter.Q.value = 2.4;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(intensity, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.032);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.masterGain);
+    src.start(now, Math.random() * 1.4, 0.036);
+  }
+
+  private pickVoiceForSpeaker(speaker: SpeakerId): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
+    const en = voices.filter((v) => /^en/i.test(v.lang));
+    const pool = en.length ? en : voices;
+    if (speaker === 'sable') {
+      return (
+        pool.find((v) => /female|samantha|victoria|karen|zira|aria|jenny|ava|moira|tessa/i.test(v.name)) ??
+        pool[0]
+      );
+    }
+    if (speaker === 'murdoc') {
+      return (
+        voices.find((v) => /en-in|en-pk|rishi|prabhat|neerja|heera|ravi/i.test(`${v.lang} ${v.name}`)) ??
+        pool.find((v) => /daniel|david|alex|fred|mark|guy|oliver/i.test(v.name)) ??
+        pool[Math.min(1, pool.length - 1)]
+      );
+    }
+    if (speaker === 'kowalski') {
+      return (
+        pool.find((v) => /alex|mark|tom|fred|bruce|ralph|guy|liam/i.test(v.name)) ??
+        pool[Math.min(2, pool.length - 1)]
+      );
+    }
+    if (speaker === 'enemy') {
+      return (
+        pool.find((v) => /ralph|fred|albert|bruce|david|daniel/i.test(v.name)) ??
+        pool[pool.length - 1]
+      );
+    }
+    return (
+      pool.find((v) => /david|daniel|aaron|gordon|thomas|christopher|ryan/i.test(v.name)) ??
+      pool[0]
+    );
+  }
+
+  private speakFormantFallback(
     speaker: SpeakerId,
     text: string,
-    onMouth?: (speaking: boolean, mouthOpen: number) => void,
+    utteranceId: number,
   ): void {
-    this.stopDialogue();
-    this.speakingCb = onMouth ?? null;
-    this.unlock();
-    this.playRadioClick(true);
-
     const profile: Record<SpeakerId, { base: number; range: number; rateMs: number; wave: OscillatorType; formant: number }> = {
       vance: { base: 108, range: 36, rateMs: 68, wave: 'sawtooth', formant: 720 },
       kowalski: { base: 158, range: 48, rateMs: 58, wave: 'sawtooth', formant: 1040 },
       sable: { base: 242, range: 64, rateMs: 62, wave: 'triangle', formant: 1480 },
+      murdoc: { base: 175, range: 52, rateMs: 52, wave: 'sawtooth', formant: 1260 },
       enemy: { base: 92, range: 28, rateMs: 74, wave: 'square', formant: 620 },
     };
 
     const p = profile[speaker];
-    const words = text.split('');
+    const chars = text.split('');
     let idx = 0;
 
     const step = () => {
-      if (idx >= words.length) {
+      if (utteranceId !== this.activeUtteranceId) return;
+      if (idx >= chars.length) {
         this.playRadioClick(false);
         this.speakingCb?.(false, 0);
         this.dialogueTimer = null;
         return;
       }
 
-      const ch = words[idx++];
+      const ch = chars[idx++];
       const isVowel = /[aeiouAEIOU]/.test(ch);
       const isPause = ch === '.' || ch === ',' || ch === '!' || ch === '?';
       const isSpace = ch === ' ';
@@ -413,8 +488,6 @@ class PS1AudioEngine {
         const dur = (isVowel ? p.rateMs * 1.15 : p.rateMs * 0.75) / 1000;
         const pitchMod = ((ch.charCodeAt(0) * 17) % 100) / 100;
         const freq = p.base + pitchMod * p.range + (isVowel ? 14 : -10);
-
-        // Quantize to simulate PS1 SPU pitch stepping
         const steppedFreq = Math.round(freq / 6) * 6;
 
         const osc = this.ctx.createOscillator();
@@ -422,7 +495,6 @@ class PS1AudioEngine {
         osc.frequency.setValueAtTime(steppedFreq, now);
         osc.frequency.linearRampToValueAtTime(steppedFreq * (isVowel ? 1.05 : 0.92), now + dur);
 
-        // Formant filter emulating radio speaker & vowel shape
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'bandpass';
         filter.frequency.setValueAtTime(
@@ -431,7 +503,6 @@ class PS1AudioEngine {
         );
         filter.Q.value = isVowel ? 4.2 : 2.6;
 
-        // Subtle radio grit noise
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.001, now);
         g.gain.linearRampToValueAtTime(0.16, now + 0.008);
@@ -455,11 +526,142 @@ class PS1AudioEngine {
     this.dialogueTimer = window.setTimeout(step, 90);
   }
 
+  /**
+   * Speaks dialogue using real Web Speech API voices layered with pixelated
+   * PS1 radio squelch & crackle grit ticks. Falls back to the quantized PS1
+   * formant soundfont if Web Speech is unavailable or fails to start.
+   */
+  public speakDialogue(
+    speaker: SpeakerId,
+    text: string,
+    onMouth?: (speaking: boolean, mouthOpen: number) => void,
+  ): void {
+    this.stopDialogue();
+    this.speakingCb = onMouth ?? null;
+    this.unlock();
+    this.playRadioClick(true);
+
+    const utteranceId = this.activeUtteranceId;
+
+    if (this.muted) {
+      return;
+    }
+
+    const canUseSpeech =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof SpeechSynthesisUtterance !== 'undefined';
+
+    if (!canUseSpeech) {
+      this.speakFormantFallback(speaker, text, utteranceId);
+      return;
+    }
+
+    const speechProfile: Record<SpeakerId, { pitch: number; rate: number }> = {
+      vance: { pitch: 0.72, rate: 0.98 },
+      kowalski: { pitch: 0.96, rate: 1.06 },
+      sable: { pitch: 1.18, rate: 1.04 },
+      murdoc: { pitch: 1.08, rate: 1.12 },
+      enemy: { pitch: 0.62, rate: 0.92 },
+    };
+
+    try {
+      const sp = speechProfile[speaker];
+      const utt = new SpeechSynthesisUtterance(text);
+      const voice = this.pickVoiceForSpeaker(speaker);
+      if (voice) utt.voice = voice;
+      utt.pitch = sp.pitch;
+      utt.rate = sp.rate;
+      utt.volume = Math.max(0.05, Math.min(1, this.volume));
+
+      let started = false;
+      let mouthTick = 0;
+
+      const startGritAndMouth = () => {
+        if (this.radioGritTimer !== null) return;
+        this.radioGritTimer = window.setInterval(() => {
+          if (utteranceId !== this.activeUtteranceId) {
+            if (this.radioGritTimer !== null) {
+              window.clearInterval(this.radioGritTimer);
+              this.radioGritTimer = null;
+            }
+            return;
+          }
+          mouthTick += 1;
+          const level = mouthTick % 3 === 0 ? 0.92 : mouthTick % 2 === 0 ? 0.52 : 0.25;
+          this.speakingCb?.(true, level);
+          // Subtle pixelated PS1 radio crackle pulses beneath real voice
+          if (mouthTick % 2 === 0) {
+            this.playRadioStaticTick(0.022);
+          }
+        }, 115);
+      };
+
+      utt.onstart = () => {
+        if (utteranceId !== this.activeUtteranceId) return;
+        started = true;
+        if (this.speechFallbackTimer !== null) {
+          window.clearTimeout(this.speechFallbackTimer);
+          this.speechFallbackTimer = null;
+        }
+        startGritAndMouth();
+      };
+
+      utt.onboundary = () => {
+        if (utteranceId !== this.activeUtteranceId) return;
+        this.speakingCb?.(true, 1.0);
+        this.playRadioStaticTick(0.032);
+      };
+
+      utt.onend = () => {
+        if (utteranceId !== this.activeUtteranceId) return;
+        if (this.radioGritTimer !== null) {
+          window.clearInterval(this.radioGritTimer);
+          this.radioGritTimer = null;
+        }
+        this.playRadioClick(false);
+        this.speakingCb?.(false, 0);
+      };
+
+      utt.onerror = () => {
+        if (utteranceId !== this.activeUtteranceId) return;
+        if (this.radioGritTimer !== null) {
+          window.clearInterval(this.radioGritTimer);
+          this.radioGritTimer = null;
+        }
+        if (!started) {
+          this.speakFormantFallback(speaker, text, utteranceId);
+        } else {
+          this.speakingCb?.(false, 0);
+        }
+      };
+
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utt);
+
+      // If browser blocks speechSynthesis silently, fall back to quantized PS1 blips
+      this.speechFallbackTimer = window.setTimeout(() => {
+        this.speechFallbackTimer = null;
+        if (utteranceId === this.activeUtteranceId && !started) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            // ignore
+          }
+          this.speakFormantFallback(speaker, text, utteranceId);
+        }
+      }, 650);
+    } catch {
+      this.speakFormantFallback(speaker, text, utteranceId);
+    }
+  }
+
   public stopDialogue(): void {
     if (this.dialogueTimer !== null) {
       window.clearTimeout(this.dialogueTimer);
       this.dialogueTimer = null;
     }
+    this.stopSpeechSynthesis();
     this.speakingCb?.(false, 0);
   }
 

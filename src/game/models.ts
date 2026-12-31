@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { applyPs1VertexSnap } from './ps1Textures';
-import { WeaponId } from './types';
+import { MissionObjectiveType, WeaponId } from './types';
 
 export interface SoldierRig {
   group: THREE.Group;
@@ -718,11 +718,12 @@ export function buildViewModels(jitterUniform: { value: number }): ViewModelRig 
 }
 
 /**
- * Builds a low-poly objective beacon (military field radio / mortar relay / blast lock)
+ * Builds a low-poly objective prop customized for the mission objective type.
  */
 export function buildObjectiveProp(
   theme: 'trench' | 'town' | 'bunker',
   jitterUniform: { value: number },
+  objType: MissionObjectiveType = 'secure',
 ): { group: THREE.Group; lightMesh: THREE.Mesh; pointLight: THREE.PointLight } {
   const group = new THREE.Group();
   const baseMat = new THREE.MeshStandardMaterial({
@@ -731,8 +732,134 @@ export function buildObjectiveProp(
     metalness: 0.35,
     flatShading: true,
   });
+  const metalMat = new THREE.MeshStandardMaterial({
+    color: 0x262b2d,
+    roughness: 0.45,
+    metalness: 0.65,
+    flatShading: true,
+  });
   applyPs1VertexSnap(baseMat, jitterUniform);
+  applyPs1VertexSnap(metalMat, jitterUniform);
 
+  if (objType === 'clear_base' || objType === 'demolition') {
+    // Explosive enemy base fuel barrels + ammo crate + armed C4 pack
+    const drumMat = new THREE.MeshStandardMaterial({
+      color: 0x8f2d24,
+      roughness: 0.68,
+      metalness: 0.28,
+      flatShading: true,
+    });
+    const crateMat = new THREE.MeshStandardMaterial({
+      color: 0x5c5338,
+      roughness: 0.85,
+      metalness: 0.12,
+      flatShading: true,
+    });
+    applyPs1VertexSnap(drumMat, jitterUniform);
+    applyPs1VertexSnap(crateMat, jitterUniform);
+
+    const drum1 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.05, 8), drumMat);
+    drum1.position.set(-0.34, 0.525, 0.1);
+    const drum2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.05, 8), drumMat);
+    drum2.position.set(0.32, 0.525, -0.18);
+    const ammoCrate = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.62, 0.58), crateMat);
+    ammoCrate.position.set(0.05, 0.31, 0.42);
+    const c4Pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.24), metalMat);
+    c4Pack.position.set(0.05, 0.7, 0.42);
+
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f });
+    const lightMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.12), lightMat);
+    lightMesh.position.set(0.05, 0.82, 0.48);
+
+    const beaconCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), lightMat);
+    beaconCap.position.set(0, 1.75, 0);
+    beaconCap.name = 'beaconCap';
+
+    const pointLight = new THREE.PointLight(0xff4230, 3.0, 10, 1.5);
+    pointLight.position.set(0, 1.4, 0.5);
+
+    group.add(drum1, drum2, ammoCrate, c4Pack, lightMesh, beaconCap, pointLight);
+    return { group, lightMesh, pointLight };
+  }
+
+  if (objType === 'hack') {
+    // Cyan cybersecurity server terminal & dual monitor rig
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.55, 0.55), metalMat);
+    rack.position.y = 0.775;
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.75), baseMat);
+    desk.position.set(0, 0.92, 0.35);
+    const dishPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.15, 6), metalMat);
+    dishPole.position.set(0.32, 2.05, -0.1);
+
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0x4cd4e8 });
+    const lightMesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.46, 0.08), lightMat);
+    lightMesh.position.set(0, 1.32, 0.3);
+
+    const beaconCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), lightMat);
+    beaconCap.position.set(0.32, 2.75, -0.1);
+    beaconCap.name = 'beaconCap';
+
+    const pointLight = new THREE.PointLight(0x4cd4e8, 3.0, 10, 1.5);
+    pointLight.position.set(0, 1.65, 0.65);
+
+    group.add(rack, desk, dishPole, lightMesh, beaconCap, pointLight);
+    return { group, lightMesh, pointLight };
+  }
+
+  if (objType === 'intel') {
+    // Encrypted hardcase resting on tactical field table
+    const table = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.78, 0.7), baseMat);
+    table.position.y = 0.39;
+    const hardcase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.24, 0.46), metalMat);
+    hardcase.position.set(0, 0.9, 0);
+
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0xf2b84b });
+    const lightMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.16), lightMat);
+    lightMesh.position.set(0, 1.05, 0.08);
+
+    const beaconCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), lightMat);
+    beaconCap.position.set(0, 1.68, 0);
+    beaconCap.name = 'beaconCap';
+
+    const pointLight = new THREE.PointLight(0xf2b84b, 2.8, 9, 1.5);
+    pointLight.position.set(0, 1.45, 0.35);
+
+    group.add(table, hardcase, lightMesh, beaconCap, pointLight);
+    return { group, lightMesh, pointLight };
+  }
+
+  if (objType === 'sabotage') {
+    // Industrial power relay generator with copper coils
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 0.8), baseMat);
+    housing.position.y = 0.625;
+    const coilMat = new THREE.MeshStandardMaterial({
+      color: 0xa66238,
+      roughness: 0.48,
+      metalness: 0.7,
+      flatShading: true,
+    });
+    applyPs1VertexSnap(coilMat, jitterUniform);
+    const coilL = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.95, 7), coilMat);
+    coilL.position.set(-0.32, 1.45, 0);
+    const coilR = coilL.clone();
+    coilR.position.x = 0.32;
+
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0xff8c2e });
+    const lightMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.1), lightMat);
+    lightMesh.position.set(0, 0.92, 0.43);
+
+    const beaconCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), lightMat);
+    beaconCap.position.set(0, 2.25, 0);
+    beaconCap.name = 'beaconCap';
+
+    const pointLight = new THREE.PointLight(0xff8c2e, 2.9, 10, 1.5);
+    pointLight.position.set(0, 1.75, 0.5);
+
+    group.add(housing, coilL, coilR, lightMesh, beaconCap, pointLight);
+    return { group, lightMesh, pointLight };
+  }
+
+  // Default: 'secure' military field radio beacon
   const stand = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.95, 0.65), baseMat);
   stand.position.y = 0.475;
   const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.45, 0.5), baseMat);

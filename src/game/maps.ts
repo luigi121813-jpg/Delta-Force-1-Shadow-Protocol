@@ -1,4 +1,11 @@
-import { CustomMapData, DialogueLine, MapAtmosphere, MapTheme, TileKind } from './types';
+import {
+  CustomMapData,
+  DialogueLine,
+  MapAtmosphere,
+  MapTheme,
+  MissionObjectiveType,
+  TileKind,
+} from './types';
 
 export const THEME_ATMOSPHERE: Record<MapTheme, MapAtmosphere> = {
   trench: {
@@ -194,12 +201,32 @@ export const BUILT_IN_MAPS: CustomMapData[] = [
   },
 ];
 
+export const OBJECTIVE_TYPE_LABELS: Record<MissionObjectiveType, string> = {
+  clear_base: 'BLOW UP & CLEAR',
+  hack: 'CYBER HACK',
+  demolition: 'DEMOLITION',
+  intel: 'RECOVER INTEL',
+  sabotage: 'SABOTAGE',
+  secure: 'SECURE RELAY',
+};
+
+export const OBJECTIVE_ACTION_LABELS: Record<MissionObjectiveType, string> = {
+  clear_base: 'Planting C4 on Base',
+  hack: 'Murdoc Hacking Node',
+  demolition: 'Setting Demo Charge',
+  intel: 'Downloading Intel',
+  sabotage: 'Sabotaging Relay',
+  secure: 'Securing Beacon',
+};
+
 export interface CampaignMissionDef {
   id: number;
   operation: string;
   mapId: string;
   title: string;
   objectiveLabel: string;
+  objectiveType: MissionObjectiveType;
+  actionLabel: string;
   waves: number;
   enemiesPerWave: number;
   hasHeavy: boolean;
@@ -208,76 +235,97 @@ export interface CampaignMissionDef {
   outroDialogue: DialogueLine[];
 }
 
-const MISSION_SPECS: Array<{ op: string; mapId: string; name: string; obj: string }> = [
+const MISSION_SPECS: Array<{
+  op: string;
+  mapId: string;
+  name: string;
+  type: MissionObjectiveType;
+  obj: string;
+}> = [
   // Operation I: Iron Horizon (Missions 1–10)
-  { op: 'Op I: Iron Horizon', mapId: 'trench', name: 'Mud & Static', obj: 'Secure mortar relays and clear the trench' },
-  { op: 'Op I: Iron Horizon', mapId: 'trench', name: 'Broken Wire', obj: 'Breach outer barricades and silence patrols' },
-  { op: 'Op I: Iron Horizon', mapId: 'town', name: 'Dead Radio', obj: 'Recover 3 field radios in the town square' },
-  { op: 'Op I: Iron Horizon', mapId: 'trench', name: 'Gray Ridge', obj: 'Hold the ridge duckboards under fire' },
-  { op: 'Op I: Iron Horizon', mapId: 'town', name: 'Silent Avenue', obj: 'Clear snipers overlooking the main road' },
-  { op: 'Op I: Iron Horizon', mapId: 'bunker', name: 'Sub-Level Four', obj: 'Disable both inner bunker blast locks' },
-  { op: 'Op I: Iron Horizon', mapId: 'trench', name: 'Ashen Crossing', obj: 'Cross no-man’s-land and seize relays' },
-  { op: 'Op I: Iron Horizon', mapId: 'town', name: 'Empty Parish', obj: 'Secure the church ruin transmitters' },
-  { op: 'Op I: Iron Horizon', mapId: 'bunker', name: 'Rust Corridor', obj: 'Sweep generator hall and cut lock relays' },
-  { op: 'Op I: Iron Horizon', mapId: 'bunker', name: 'Signal Zero', obj: 'Eliminate the sector jammer commander' },
+  { op: 'Op I: Iron Horizon', mapId: 'trench', name: 'Breach & Destroy', type: 'clear_base', obj: 'Plant C4 to blow up the enemy base & clear all hostiles' },
+  { op: 'Op I: Iron Horizon', mapId: 'trench', name: 'Firewall Zero', type: 'hack', obj: 'Hold the relay while Murdoc hacks enemy cyber locks' },
+  { op: 'Op I: Iron Horizon', mapId: 'town', name: 'Dead Depot', type: 'demolition', obj: 'Blow up 3 enemy ammo depots in the town square' },
+  { op: 'Op I: Iron Horizon', mapId: 'trench', name: 'Gray Ridge', type: 'secure', obj: 'Secure ridge radio relays & hold against counterattack' },
+  { op: 'Op I: Iron Horizon', mapId: 'town', name: 'Silent Avenue', type: 'intel', obj: 'Recover encrypted courier intel along the main road' },
+  { op: 'Op I: Iron Horizon', mapId: 'bunker', name: 'Sub-Level Four', type: 'hack', obj: 'Cover Murdoc while breaching both inner bunker locks' },
+  { op: 'Op I: Iron Horizon', mapId: 'trench', name: 'Ashen Crossing', type: 'sabotage', obj: 'Sabotage mortar targeting relays across no-man’s-land' },
+  { op: 'Op I: Iron Horizon', mapId: 'town', name: 'Empty Parish', type: 'clear_base', obj: 'Blow up the church ruin outpost & clear the garrison' },
+  { op: 'Op I: Iron Horizon', mapId: 'bunker', name: 'Rust Corridor', type: 'sabotage', obj: 'Overload generator hall turbines & cut lock power' },
+  { op: 'Op I: Iron Horizon', mapId: 'bunker', name: 'Signal Zero', type: 'demolition', obj: 'Detonate the sector jammer & eliminate the commander' },
 
   // Operation II: Pale Fog (Missions 11–20)
-  { op: 'Op II: Pale Fog', mapId: 'town', name: 'Cold Asphalt', obj: 'Intercept enemy courier transmitters' },
-  { op: 'Op II: Pale Fog', mapId: 'trench', name: 'Shell Crater', obj: 'Repel trench counterattack from the east' },
-  { op: 'Op II: Pale Fog', mapId: 'town', name: 'Boarded Row', obj: 'Clear ambush squads between apartments' },
-  { op: 'Op II: Pale Fog', mapId: 'bunker', name: 'Vault Seven', obj: 'Shut down auxiliary power consoles' },
-  { op: 'Op II: Pale Fog', mapId: 'trench', name: 'Timber Line', obj: 'Secure forward listening posts' },
-  { op: 'Op II: Pale Fog', mapId: 'town', name: 'Fog Line', obj: 'Hold the intersection radios under siege' },
-  { op: 'Op II: Pale Fog', mapId: 'bunker', name: 'Concrete Drift', obj: 'Neutralize guards in the loading bay' },
-  { op: 'Op II: Pale Fog', mapId: 'trench', name: 'Zero Visibility', obj: 'Sweep flank trenches with suppressed fire' },
-  { op: 'Op II: Pale Fog', mapId: 'town', name: 'Rusted Sedan', obj: 'Eliminate armored recon teams' },
-  { op: 'Op II: Pale Fog', mapId: 'bunker', name: 'Deep Lock', obj: 'Break the bunker captain’s command ring' },
+  { op: 'Op II: Pale Fog', mapId: 'town', name: 'Cold Asphalt', type: 'intel', obj: 'Extract black-box telemetry from courier transmitters' },
+  { op: 'Op II: Pale Fog', mapId: 'trench', name: 'Shell Crater', type: 'clear_base', obj: 'Destroy the eastern trench bunker & sweep survivors' },
+  { op: 'Op II: Pale Fog', mapId: 'town', name: 'Boarded Row', type: 'sabotage', obj: 'Disable enemy ambush relays between apartments' },
+  { op: 'Op II: Pale Fog', mapId: 'bunker', name: 'Vault Seven', type: 'hack', obj: 'Decrypt auxiliary power firewalls with Murdoc' },
+  { op: 'Op II: Pale Fog', mapId: 'trench', name: 'Timber Line', type: 'secure', obj: 'Capture forward listening posts along the ridge' },
+  { op: 'Op II: Pale Fog', mapId: 'town', name: 'Fog Line', type: 'demolition', obj: 'Plant C4 on fuel caches holding the intersection' },
+  { op: 'Op II: Pale Fog', mapId: 'bunker', name: 'Concrete Drift', type: 'clear_base', obj: 'Blow up loading bay stores & clear all guards' },
+  { op: 'Op II: Pale Fog', mapId: 'trench', name: 'Zero Visibility', type: 'intel', obj: 'Seize field cipher logs from flank trench posts' },
+  { op: 'Op II: Pale Fog', mapId: 'town', name: 'Rusted Sedan', type: 'hack', obj: 'Override enemy drone uplink terminals in the fog' },
+  { op: 'Op II: Pale Fog', mapId: 'bunker', name: 'Deep Lock', type: 'sabotage', obj: 'Destroy command relay cores & break the captain’s ring' },
 
   // Operation III: Hollow Echo (Missions 21–30)
-  { op: 'Op III: Hollow Echo', mapId: 'trench', name: 'Northern Ditch', obj: 'Disrupt enemy mortar calibration' },
-  { op: 'Op III: Hollow Echo', mapId: 'bunker', name: 'Siren Hall', obj: 'Restore radio uplink inside Sub-Level Two' },
-  { op: 'Op III: Hollow Echo', mapId: 'town', name: 'Market Ghost', obj: 'Secure all courtyard signal boxes' },
-  { op: 'Op III: Hollow Echo', mapId: 'trench', name: 'Barbed Perimeter', obj: 'Push through fortified wire lanes' },
-  { op: 'Op III: Hollow Echo', mapId: 'bunker', name: 'Fuel Depot', obj: 'Clear heavy patrols guarding lock terminals' },
-  { op: 'Op III: Hollow Echo', mapId: 'town', name: 'Ash Street', obj: 'Hunt down retreating radio officers' },
-  { op: 'Op III: Hollow Echo', mapId: 'trench', name: 'Overcast Push', obj: 'Secure central bunker dugout relays' },
-  { op: 'Op III: Hollow Echo', mapId: 'bunker', name: 'Flooded Pipe', obj: 'Eliminate garrison inside west corridor' },
-  { op: 'Op III: Hollow Echo', mapId: 'town', name: 'Clocktower Fog', obj: 'Seize three high-value village relays' },
-  { op: 'Op III: Hollow Echo', mapId: 'trench', name: 'Last Parapet', obj: 'Defeat the Trench Warden assault team' },
+  { op: 'Op III: Hollow Echo', mapId: 'trench', name: 'Northern Ditch', type: 'demolition', obj: 'Blow up enemy artillery batteries in the north ditch' },
+  { op: 'Op III: Hollow Echo', mapId: 'bunker', name: 'Siren Hall', type: 'hack', obj: 'Restore encrypted radio uplink inside Sub-Level Two' },
+  { op: 'Op III: Hollow Echo', mapId: 'town', name: 'Market Ghost', type: 'secure', obj: 'Secure all courtyard signal boxes from hostiles' },
+  { op: 'Op III: Hollow Echo', mapId: 'trench', name: 'Barbed Perimeter', type: 'clear_base', obj: 'Breach fortified wire outpost, blow it, & clear squads' },
+  { op: 'Op III: Hollow Echo', mapId: 'bunker', name: 'Fuel Depot', type: 'demolition', obj: 'Rig bunker fuel drums with C4 & eliminate heavies' },
+  { op: 'Op III: Hollow Echo', mapId: 'town', name: 'Ash Street', type: 'intel', obj: 'Recover orders from retreating radio officers' },
+  { op: 'Op III: Hollow Echo', mapId: 'trench', name: 'Overcast Push', type: 'sabotage', obj: 'Cripple central dugout radar relays under fire' },
+  { op: 'Op III: Hollow Echo', mapId: 'bunker', name: 'Flooded Pipe', type: 'hack', obj: 'Bypass submerged security servers with Murdoc' },
+  { op: 'Op III: Hollow Echo', mapId: 'town', name: 'Clocktower Fog', type: 'secure', obj: 'Hold three village transmitters until uplink locks' },
+  { op: 'Op III: Hollow Echo', mapId: 'trench', name: 'Last Parapet', type: 'clear_base', obj: 'Level the Trench Warden command base & clear all troops' },
 
   // Operation IV: Shadow Protocol (Missions 31–40)
-  { op: 'Op IV: Shadow Protocol', mapId: 'bunker', name: 'Silent Entry', obj: 'Infiltrate inner security checkpoints' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'town', name: 'Severed Wire', obj: 'Cut enemy supply relays in the square' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'trench', name: 'Red Horizon', obj: 'Break the reinforced eastern trench line' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'bunker', name: 'Core Access', obj: 'Disable final blast door controls' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'town', name: 'Ghost Garrison', obj: 'Clear elite squads across the town' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'trench', name: 'Deadfall', obj: 'Hold relay positions through three waves' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'bunker', name: 'Iron Chamber', obj: 'Neutralize bunker rapid-response teams' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'town', name: 'Clouded Sky', obj: 'Recover black-box command transmitters' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'trench', name: 'Breach Protocol', obj: 'Eliminate final outer defense brigade' },
-  { op: 'Op IV: Shadow Protocol', mapId: 'bunker', name: 'Shadow Protocol', obj: 'End the directive & eliminate the Commander' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'bunker', name: 'Silent Entry', type: 'hack', obj: 'Crack inner biometric checkpoints with Murdoc' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'town', name: 'Severed Wire', type: 'sabotage', obj: 'Cut enemy fiber & supply relays across the square' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'trench', name: 'Red Horizon', type: 'clear_base', obj: 'Demolish the reinforced eastern base & clear hostiles' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'bunker', name: 'Core Access', type: 'sabotage', obj: 'Overload final blast door cooling generators' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'town', name: 'Ghost Garrison', type: 'demolition', obj: 'Blow up elite weapon lockers hidden across town' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'trench', name: 'Deadfall', type: 'secure', obj: 'Hold relay positions through heavy gunship waves' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'bunker', name: 'Iron Chamber', type: 'clear_base', obj: 'Wipe out the rapid-response base & blow the core' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'town', name: 'Clouded Sky', type: 'intel', obj: 'Download black-box flight & missile guidance logs' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'trench', name: 'Breach Protocol', type: 'demolition', obj: 'Level outer defense brigade depots before assault' },
+  { op: 'Op IV: Shadow Protocol', mapId: 'bunker', name: 'Shadow Protocol', type: 'clear_base', obj: 'Blow up the directive mainframe & kill the Commander' },
 ];
 
-const INTRO_TEMPLATES = [
-  (n: string, map: string) => `Delta Lead, ${n} is active in ${map}. Cloud cover is thick—use your suppressor.`,
-  (n: string, map: string) => `Shadow Protocol live. Move through ${map} and execute objective ${n}.`,
-  (n: string, map: string) => `Vance, hostiles are digging into ${map}. Clear every lane and finish ${n}.`,
-  (n: string, map: string) => `Radio intercept confirms enemy presence at ${map}. Begin ${n} now.`,
-];
+const MURDOC_INTRO_BY_TYPE: Record<MissionObjectiveType, string> = {
+  clear_base: 'Charges are hot, Vance. Get me and Kowalski to their outpost—we blow the base and clear every last hostile.',
+  hack: 'Leave the firewall to me. Just keep their rifles off my back while I crack their network node.',
+  demolition: 'Thermal telemetry marked their ammo dumps. Plant C4 on each crate stack and stand back!',
+  intel: 'Their encrypted drives are broadcasting on 2.4 gigs. Reach the hardcase and I will pull the keys.',
+  sabotage: 'I spotted a flaw in their relay grid. Fry those power junctions and their whole defense goes dark.',
+  secure: 'Keep the zone clean while I lock our encrypted uplink onto the sector beacon.',
+};
 
-const MID_TEMPLATES = [
-  'Relay secured. Hostile reinforcements moving through the cloud haze!',
-  'First checkpoint cleared—keep using that scope on long sightlines.',
-  'Movement detected across the courtyard. Stay suppressed and advance.',
-  'Heavy boots in the next corridor. Watch your corners, Sergeant!',
-];
+const MURDOC_MID_BY_TYPE: Record<MissionObjectiveType, string> = {
+  clear_base: 'Boom! Structure integrity dropping fast—watch the smoke, reinforcements inbound!',
+  hack: 'I am inside their subnet! Decrypting cipher keys now—hold the perimeter!',
+  demolition: 'Detonation confirmed! That shook the whole grid. Move to the next cache!',
+  intel: 'Packet transfer locked. I have half the dossier—grab the remaining drive!',
+  sabotage: 'Relay shorted out! Their radar just dropped off my scanner!',
+  secure: 'Uplink synced. Kowalski, keep covering our flank!',
+};
 
-const OUTRO_TEMPLATES = [
-  'Sector locked down. Solid work, Delta One. Next operation uploaded.',
-  'Area clear. Command confirms all transmitters secured. Ready to move out.',
-  'Hostiles neutralized. Cloud ceiling holding steady—preparing extraction route.',
-  'Mission accomplished. Shadow Protocol advancing to the next objective.',
-];
+const INTRO_TEMPLATES: Record<MissionObjectiveType, (n: string, map: string) => string> = {
+  clear_base: (n, map) => `Delta One, ${n} is go in ${map}. Blow up the enemy base and clear every hostile.`,
+  hack: (n, map) => `Murdoc is linked in for ${n} at ${map}. Escort him to the terminal and hold the line.`,
+  demolition: (n, map) => `Operation ${n} live in ${map}. Rig enemy depots with C4 and neutralize resistance.`,
+  intel: (n, map) => `Intercept confirms sensitive intel inside ${map}. Execute ${n} before they wipe it.`,
+  sabotage: (n, map) => `Cut their grid at ${map}. Begin ${n} and cripple every relay node.`,
+  secure: (n, map) => `Hold ${map} and execute ${n}. Keep your squad together under heavy fire.`,
+};
+
+const OUTRO_TEMPLATES: Record<MissionObjectiveType, string> = {
+  clear_base: 'Enemy base leveled and sector cleared. Solid teamwork, Vance, Murdoc, and Kowalski.',
+  hack: 'Full network access secured. Murdoc extracted every key without leaving a trace.',
+  demolition: 'All enemy depots reduced to ash. Extraction corridor is wide open.',
+  intel: 'Encrypted intel verified back at HQ. Uploading next target coordinates.',
+  sabotage: 'Power and relay grid offline. Enemy coordination is blind in this sector.',
+  secure: 'Sector beacons locked down. Delta One moving out to next operation.',
+};
 
 export const CAMPAIGN_MISSIONS: CampaignMissionDef[] = MISSION_SPECS.map((spec, idx) => {
   const num = String(idx + 1).padStart(2, '0');
@@ -291,6 +339,8 @@ export const CAMPAIGN_MISSIONS: CampaignMissionDef[] = MISSION_SPECS.map((spec, 
     mapId: spec.mapId,
     title: `${num}. ${spec.name}`,
     objectiveLabel: spec.obj,
+    objectiveType: spec.type,
+    actionLabel: OBJECTIVE_ACTION_LABELS[spec.type],
     waves: Math.min(4, 2 + Math.floor(idx / 12) + (isOpFinale ? 1 : 0)),
     enemiesPerWave: Math.min(10, 4 + tier + (idx % 3 === 0 ? 1 : 0)),
     hasHeavy: isOpFinale || (idx >= 15 && idx % 5 === 0),
@@ -300,26 +350,40 @@ export const CAMPAIGN_MISSIONS: CampaignMissionDef[] = MISSION_SPECS.map((spec, 
         speaker: 'sable',
         speakerName: 'SABLE',
         role: 'Command Radio',
-        text: INTRO_TEMPLATES[idx % INTRO_TEMPLATES.length](spec.name, mapLabel),
-        durationMs: 3200,
+        text: INTRO_TEMPLATES[spec.type](spec.name, mapLabel),
+        durationMs: 3600,
       },
       {
         id: `m${idx + 1}-i2`,
-        speaker: 'vance',
-        speakerName: 'SGT. VANCE',
-        role: 'Delta One',
-        text: `Copy Sable. Weapons suppressed, optics zeroed. Moving out.`,
-        durationMs: 2800,
+        speaker: 'murdoc',
+        speakerName: 'MURDOC',
+        role: 'Cyber & Tech Ops',
+        text: MURDOC_INTRO_BY_TYPE[spec.type],
+        durationMs: 3900,
+      },
+      {
+        id: `m${idx + 1}-i3`,
+        speaker: idx % 2 === 0 ? 'kowalski' : 'vance',
+        speakerName: idx % 2 === 0 ? 'CPL. KOWALSKI' : 'SGT. VANCE',
+        role: idx % 2 === 0 ? 'Heavy Point' : 'Delta One',
+        text:
+          idx % 2 === 0
+            ? 'On your six, Sergeant. Weapons free—nobody touches Murdoc.'
+            : 'Copy that. Weapons suppressed, squad stay tight. Moving out.',
+        durationMs: 2900,
       },
     ],
     midDialogue: [
       {
         id: `m${idx + 1}-m1`,
-        speaker: idx % 2 === 0 ? 'kowalski' : 'enemy',
-        speakerName: idx % 2 === 0 ? 'CPL. KOWALSKI' : 'UNKNOWN',
-        role: idx % 2 === 0 ? 'Recon' : 'Intercepted Channel',
-        text: MID_TEMPLATES[idx % MID_TEMPLATES.length],
-        durationMs: 2900,
+        speaker: idx % 3 === 1 ? 'enemy' : 'murdoc',
+        speakerName: idx % 3 === 1 ? 'UNKNOWN' : 'MURDOC',
+        role: idx % 3 === 1 ? 'Intercepted Channel' : 'Cyber & Tech Ops',
+        text:
+          idx % 3 === 1
+            ? 'Alert! Delta infiltrators hit the sector grid—send air support now!'
+            : MURDOC_MID_BY_TYPE[spec.type],
+        durationMs: 3400,
       },
     ],
     outroDialogue: [
@@ -328,8 +392,8 @@ export const CAMPAIGN_MISSIONS: CampaignMissionDef[] = MISSION_SPECS.map((spec, 
         speaker: 'sable',
         speakerName: 'SABLE',
         role: 'Command Radio',
-        text: OUTRO_TEMPLATES[idx % OUTRO_TEMPLATES.length],
-        durationMs: 3100,
+        text: OUTRO_TEMPLATES[spec.type],
+        durationMs: 3400,
       },
     ],
   };

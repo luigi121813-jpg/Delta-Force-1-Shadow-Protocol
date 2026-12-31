@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   CAMPAIGN_MISSIONS,
+  OBJECTIVE_ACTION_LABELS,
   THEME_ATMOSPHERE,
   cellToWorld,
   extractEnemySpawns,
@@ -31,6 +32,7 @@ import {
   GameMode,
   GameSnapshot,
   KillFeedEntry,
+  MissionObjectiveType,
   PlayerHudState,
   RENDER_PRESETS,
   RadarBlip,
@@ -70,10 +72,29 @@ interface LocalEnemy {
   speed: number;
 }
 
+interface LocalAlly {
+  id: 'murdoc' | 'kowalski';
+  name: string;
+  role: 'tech' | 'assault';
+  rig: SoldierRig;
+  badge: THREE.Mesh;
+  x: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  downTimer: number;
+  fireTimer: number;
+  strafePhase: number;
+  offsetAngle: number;
+  offsetDist: number;
+}
+
 interface ObjectiveEntity {
   id: string;
   x: number;
   z: number;
+  type: MissionObjectiveType;
   done: boolean;
   progress: number;
   group: THREE.Group;
@@ -120,6 +141,7 @@ interface LocalPlayer {
   crouching: boolean;
   nearObjective: boolean;
   objectiveProgress: number;
+  objectiveActionLabel?: string;
   semiLocked: boolean;
 }
 
@@ -256,6 +278,7 @@ export class GameEngine {
   private splitWinner: string | null = null;
 
   private enemies: LocalEnemy[] = [];
+  private allies: LocalAlly[] = [];
   private helicopters: HelicopterEntity[] = [];
   private projectiles: ProjectileEntity[] = [];
   private explosions: ExplosionFx[] = [];
@@ -1066,6 +1089,7 @@ export class GameEngine {
       this.fxGroup.remove(this.fxGroup.children[0]);
     }
     this.enemies = [];
+    this.allies = [];
     this.helicopters = [];
     this.projectiles = [];
     this.explosions = [];
@@ -1082,6 +1106,9 @@ export class GameEngine {
 
   public startCampaignMission(missionIdx: number, customMap?: CustomMapData, startWave = 1): void {
     ps1Audio.unlock();
+    ps1Audio.stopDialogue();
+    this.dialogueQueue = [];
+    this.activeDialogue = null;
     this.disconnectMultiplayer();
     this.mode = 'campaign';
     this.paused = false;
@@ -1092,6 +1119,8 @@ export class GameEngine {
     this.rotorSoundTimer = 0;
 
     const mission = missionIdx >= 0 ? CAMPAIGN_MISSIONS[missionIdx] : null;
+    const objType: MissionObjectiveType = mission?.objectiveType ?? 'secure';
+    const actionLabel = mission?.actionLabel ?? OBJECTIVE_ACTION_LABELS[objType];
     const mapToLoad = customMap ?? this.currentMap;
     this.missionIndex = missionIdx;
     this.loadMap(mapToLoad);
@@ -1099,16 +1128,17 @@ export class GameEngine {
     const spawns = extractSpawns(mapToLoad);
     this.resetPlayerStats(this.p1, spawns[0]);
 
-    // Build objectives
+    // Build objectives tailored to mission objective type
     const objCoords = extractObjectives(mapToLoad);
     objCoords.forEach((coord, i) => {
-      const prop = buildObjectiveProp(mapToLoad.theme, this.jitterUniform);
+      const prop = buildObjectiveProp(mapToLoad.theme, this.jitterUniform, objType);
       prop.group.position.set(coord.x, 0, coord.z);
       this.entityGroup.add(prop.group);
       this.objectives.push({
         id: `obj-${i}`,
         x: coord.x,
         z: coord.z,
+        type: objType,
         done: false,
         progress: 0,
         ...prop,
@@ -1121,6 +1151,8 @@ export class GameEngine {
       missionIndex: missionIdx,
       missionTitle: mission ? mission.title : mapToLoad.name,
       objectiveLabel: mission ? mission.objectiveLabel : 'Clear sector & secure objectives',
+      objectiveType: objType,
+      objectiveActionLabel: actionLabel,
       objectivesDone: 0,
       objectivesTotal: this.objectives.length,
       enemiesRemaining: 0,
@@ -1129,6 +1161,11 @@ export class GameEngine {
       complete: false,
       failed: false,
     };
+
+    this.p1.objectiveActionLabel = actionLabel;
+
+    // Spawn allied AI squadmates (Murdoc & Kowalski) fighting alongside the player
+    this.spawnAllies(spawns[0]);
 
     this.spawnEnemyWave(
       mission ? mission.enemiesPerWave : 5,
@@ -1152,6 +1189,14 @@ export class GameEngine {
           role: 'Command Radio',
           text: `Deployed to custom sector ${mapToLoad.name}. Clear hostiles and hold the beacon.`,
           durationMs: 3400,
+        },
+        {
+          id: 'cust-2',
+          speaker: 'murdoc',
+          speakerName: 'MURDOC',
+          role: 'Cyber & Tech Ops',
+          text: 'Systems online. Me and Kowalski have your flank, Sergeant.',
+          durationMs: 3000,
         },
       ]);
     }
@@ -1447,6 +1492,130 @@ export class GameEngine {
         alerted: false,
         speed: isHeavy ? 2.2 : 3.0 + Math.random() * 0.6,
       });
+    }
+  }
+
+  private spawnAllies(playerSpawn: { x: number; z: number }): void {
+    const configs: Array<{
+      id: 'murdoc' | 'kowalski';
+      name: string;
+      role: 'tech' | 'assault';
+      uniform: number;
+      gear: number;
+      accent: number;
+      headgear: 'cap' | 'helmet';
+      offsetAngle: number;
+      offsetDist: number;
+    }> = [
+      {
+        id: 'murdoc',
+        name: 'MURDOC',
+        role: 'tech',
+        uniform: 0x3f4e54, // slate-olive tech specialist
+        gear: 0x242a2e,
+        accent: 0x58d4e8, // cyan tech badge
+        headgear: 'cap',
+        offsetAngle: -Math.PI * 0.65,
+        offsetDist: 2.8,
+      },
+      {
+        id: 'kowalski',
+        name: 'KOWALSKI',
+        role: 'assault',
+        uniform: 0x625c44, // olive-tan heavy point
+        gear: 0x2d2e27,
+        accent: 0x8fd67c, // green friendly badge
+        headgear: 'helmet',
+        offsetAngle: Math.PI * 0.65,
+        offsetDist: 3.1,
+      },
+    ];
+
+    configs.forEach((cfg) => {
+      const rig = buildSoldierModel(
+        cfg.uniform,
+        cfg.gear,
+        cfg.accent,
+        this.jitterUniform,
+        false,
+        cfg.headgear,
+      );
+      const badge = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.16, 0),
+        new THREE.MeshBasicMaterial({ color: cfg.accent }),
+      );
+      badge.position.set(0, 2.25, 0);
+      rig.group.add(badge);
+
+      // Find unobstructed spawn spot beside player
+      let sx = playerSpawn.x;
+      let sz = playerSpawn.z;
+      for (const dist of [cfg.offsetDist, 1.8, 4.0, 0.8]) {
+        const cx = playerSpawn.x + Math.sin(cfg.offsetAngle) * dist;
+        const cz = playerSpawn.z + Math.cos(cfg.offsetAngle) * dist;
+        if (!this.isPositionBlocked(cx, cz, 0.48)) {
+          sx = cx;
+          sz = cz;
+          break;
+        }
+      }
+
+      rig.group.position.set(sx, 0, sz);
+      this.entityGroup.add(rig.group);
+      this.allies.push({
+        id: cfg.id,
+        name: cfg.name,
+        role: cfg.role,
+        rig,
+        badge,
+        x: sx,
+        z: sz,
+        yaw: this.p1.yaw + Math.PI,
+        hp: 120,
+        maxHp: 120,
+        downTimer: 0,
+        fireTimer: 0.5 + Math.random() * 0.5,
+        strafePhase: Math.random() * Math.PI * 2,
+        offsetAngle: cfg.offsetAngle,
+        offsetDist: cfg.offsetDist,
+      });
+    });
+  }
+
+  private completeObjective(obj: ObjectiveEntity): void {
+    obj.done = true;
+    const mat = obj.lightMesh.material as THREE.MeshBasicMaterial;
+    const cap = obj.group.getObjectByName('beaconCap') as THREE.Mesh | undefined;
+
+    if (obj.type === 'clear_base' || obj.type === 'demolition') {
+      this.spawnExplosion(obj.x, 1.25, obj.z, 2.8);
+      ps1Audio.playExplosion();
+      mat.color.setHex(0x3a3634);
+      obj.pointLight.intensity = 0.25;
+      obj.pointLight.color.setHex(0xff6b2e);
+      if (cap) cap.visible = false;
+    } else if (obj.type === 'sabotage') {
+      this.spawnExplosion(obj.x, 1.1, obj.z, 1.7);
+      ps1Audio.playKeypadBeep('err');
+      mat.color.setHex(0x383c3e);
+      obj.pointLight.intensity = 0.2;
+      if (cap) cap.visible = false;
+    } else if (obj.type === 'hack') {
+      ps1Audio.playKeypadBeep('ok');
+      mat.color.setHex(0x52e8b0);
+      obj.pointLight.color.setHex(0x52e8b0);
+    } else {
+      ps1Audio.playObjectiveChime();
+      mat.color.setHex(0x63b875);
+      obj.pointLight.color.setHex(0x63b875);
+    }
+
+    if (this.campaign) {
+      this.campaign.objectivesDone = this.objectives.filter((o) => o.done).length;
+      if (!this.midDialoguePlayed && this.missionIndex >= 0) {
+        this.midDialoguePlayed = true;
+        this.queueDialogue(CAMPAIGN_MISSIONS[this.missionIndex].midDialogue);
+      }
     }
   }
 
@@ -1860,29 +2029,26 @@ export class GameEngine {
       p.worldRig.muzzleFlash.visible = p.muzzleTimer > 0;
     }
 
-    // Check Campaign objectives (stand near beacon to capture/disable)
+    // Check Campaign objectives (stand near beacon to capture/disable/plant C4/hack)
     p.nearObjective = false;
     p.objectiveProgress = 0;
     if (this.mode === 'campaign' && this.objectives.length > 0) {
       for (const obj of this.objectives) {
         if (obj.done) continue;
         const d = Math.hypot(p.x - obj.x, p.z - obj.z);
-        if (d < 3.1) {
+        if (d < 3.4) {
           p.nearObjective = true;
-          obj.progress = Math.min(1, obj.progress + dt * 0.55);
+          p.objectiveActionLabel = OBJECTIVE_ACTION_LABELS[obj.type];
+          const murdocBonus =
+            obj.type === 'hack' || obj.type === 'intel'
+              ? this.allies.some((a) => a.id === 'murdoc' && a.downTimer <= 0 && Math.hypot(a.x - obj.x, a.z - obj.z) < 6)
+                ? 0.3
+                : 0
+              : 0;
+          obj.progress = Math.min(1, obj.progress + dt * (0.55 + murdocBonus));
           p.objectiveProgress = obj.progress;
           if (obj.progress >= 1) {
-            obj.done = true;
-            (obj.lightMesh.material as THREE.MeshBasicMaterial).color.setHex(0x63b875);
-            obj.pointLight.color.setHex(0x63b875);
-            ps1Audio.playObjectiveChime();
-            if (this.campaign) {
-              this.campaign.objectivesDone = this.objectives.filter((o) => o.done).length;
-              if (!this.midDialoguePlayed && this.missionIndex >= 0) {
-                this.midDialoguePlayed = true;
-                this.queueDialogue(CAMPAIGN_MISSIONS[this.missionIndex].midDialogue);
-              }
-            }
+            this.completeObjective(obj);
           }
           break;
         }
@@ -2073,10 +2239,21 @@ export class GameEngine {
     }
   }
 
+  private disposeMesh(mesh: THREE.Mesh): void {
+    mesh.geometry?.dispose();
+    const mat = mesh.material;
+    if (Array.isArray(mat)) {
+      mat.forEach((m) => m.dispose());
+    } else {
+      mat?.dispose();
+    }
+  }
+
   private spawnSpark(pos: THREE.Vector3, colorHex: number): void {
     if (this.sparks.length > 48) {
       const old = this.sparks.shift()!;
       this.fxGroup.remove(old.mesh);
+      this.disposeMesh(old.mesh);
     }
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.08, 0.08, 0.08),
@@ -2114,21 +2291,35 @@ export class GameEngine {
       en.rig.flashTimer = Math.max(0, en.rig.flashTimer - dt);
       en.rig.muzzleFlash.visible = en.rig.flashTimer > 0;
 
-      // Pick nearest alive player
-      let nearest: LocalPlayer | null = null;
+      // Pick nearest alive player or ally so squadmates share fire with you
+      let targetPos: { x: number; z: number } | null = null;
+      let targetPlayer: LocalPlayer | null = null;
+      let targetAlly: LocalAlly | null = null;
       let bestDist = Infinity;
       targets.forEach((t) => {
         if (!t.alive) return;
         const d = Math.hypot(t.x - en.x, t.z - en.z);
         if (d < bestDist) {
           bestDist = d;
-          nearest = t;
+          targetPos = { x: t.x, z: t.z };
+          targetPlayer = t;
+          targetAlly = null;
+        }
+      });
+      this.allies.forEach((al) => {
+        if (al.downTimer > 0) return;
+        const d = Math.hypot(al.x - en.x, al.z - en.z);
+        if (d < bestDist * 0.92) {
+          bestDist = d;
+          targetPos = { x: al.x, z: al.z };
+          targetPlayer = null;
+          targetAlly = al;
         }
       });
 
-      if (!nearest) return;
-      const target = nearest as LocalPlayer;
-      const angleToTarget = Math.atan2(target.x - en.x, target.z - en.z);
+      if (!targetPos) return;
+      const tPos = targetPos as { x: number; z: number };
+      const angleToTarget = Math.atan2(tPos.x - en.x, tPos.z - en.z);
 
       if (bestDist < 24 || en.alerted) {
         en.alerted = true;
@@ -2173,7 +2364,7 @@ export class GameEngine {
           en.rig.flashTimer = 0.08;
           ps1Audio.playGunshot('m4', true);
           _rayOrigin.set(en.x, 1.35, en.z);
-          _rayDir.set(target.x - en.x, 0, target.z - en.z).normalize();
+          _rayDir.set(tPos.x - en.x, 0, tPos.z - en.z).normalize();
           _raycaster.set(_rayOrigin, _rayDir);
           _raycaster.far = bestDist;
           const blocked = _raycaster.intersectObjects(this.wallMeshes, false).length > 0;
@@ -2181,18 +2372,28 @@ export class GameEngine {
             const hitProb = Math.max(0.15, 0.44 - bestDist * 0.015);
             if (Math.random() < hitProb) {
               const dmg = Math.max(2, Math.round((en.isHeavy ? 8 : 5) * diff.enemyDmgMult));
-              target.hp -= dmg;
-              target.damageFlash = 0.78;
-              target.regenDelay = 2.4;
-              target.damageAngle = Math.atan2(en.x - target.x, en.z - target.z) - target.yaw;
-              ps1Audio.playDamage();
-              if (target.hp <= 0) {
-                target.hp = 0;
-                target.alive = false;
-                target.deaths += 1;
-                target.respawnIn = 2.8;
-                this.pushKillFeed(en.isHeavy ? 'COMMANDER' : 'HOSTILE', target.id.toUpperCase(), 'AKM');
-                if (target.id === 'p1') this.cb.onDeath?.(false);
+              if (targetPlayer) {
+                const tp = targetPlayer as LocalPlayer;
+                tp.hp -= dmg;
+                tp.damageFlash = 0.78;
+                tp.regenDelay = 2.4;
+                tp.damageAngle = Math.atan2(en.x - tp.x, en.z - tp.z) - tp.yaw;
+                ps1Audio.playDamage();
+                if (tp.hp <= 0) {
+                  tp.hp = 0;
+                  tp.alive = false;
+                  tp.deaths += 1;
+                  tp.respawnIn = 2.8;
+                  this.pushKillFeed(en.isHeavy ? 'COMMANDER' : 'HOSTILE', tp.id.toUpperCase(), 'AKM');
+                  if (tp.id === 'p1') this.cb.onDeath?.(false);
+                }
+              } else if (targetAlly) {
+                const ta = targetAlly as LocalAlly;
+                ta.hp -= dmg * 1.1;
+                if (ta.hp <= 0) {
+                  ta.hp = 0;
+                  ta.downTimer = 4.5;
+                }
               }
             }
           }
@@ -2235,6 +2436,178 @@ export class GameEngine {
         }
       }
     }
+  }
+
+  private updateAllies(dt: number): void {
+    if (this.allies.length === 0) return;
+
+    this.allies.forEach((al) => {
+      al.badge.rotation.y += dt * 2.4;
+      al.badge.position.y = 2.24 + Math.sin(this.elapsed * 3.2 + al.strafePhase) * 0.08;
+      al.rig.flashTimer = Math.max(0, al.rig.flashTimer - dt);
+      al.rig.muzzleFlash.visible = al.rig.flashTimer > 0;
+
+      // Briefly kneel & auto-revive if downed instead of dying permanently
+      if (al.downTimer > 0) {
+        al.downTimer -= dt;
+        al.rig.bodyGroup.position.y = -0.36;
+        al.rig.bodyGroup.rotation.x = 0.25;
+        al.rig.muzzleFlash.visible = false;
+        al.badge.visible = Math.sin(this.elapsed * 12) > 0;
+        if (al.downTimer <= 0) {
+          al.hp = al.maxHp;
+          al.rig.bodyGroup.position.y = 0;
+          al.rig.bodyGroup.rotation.x = 0;
+          al.badge.visible = true;
+        }
+        return;
+      }
+
+      al.hp = Math.min(al.maxHp, al.hp + 6 * dt);
+      al.strafePhase += dt * 1.4;
+
+      // Default follow point flanking the player
+      const worldAngle = this.p1.yaw + Math.PI + al.offsetAngle;
+      let goalX = this.p1.x + Math.sin(worldAngle) * al.offsetDist;
+      let goalZ = this.p1.z + Math.cos(worldAngle) * al.offsetDist;
+
+      // Murdoc (tech specialist) moves toward nearby incomplete hack/intel/sabotage nodes
+      if (al.role === 'tech') {
+        const techObj = this.objectives.find(
+          (o) => !o.done && (o.type === 'hack' || o.type === 'intel' || o.type === 'sabotage'),
+        );
+        if (techObj) {
+          const dObjToPlayer = Math.hypot(techObj.x - this.p1.x, techObj.z - this.p1.z);
+          if (dObjToPlayer < 16) {
+            goalX = techObj.x + 1.25;
+            goalZ = techObj.z + 1.25;
+            // Murdoc steadily assists progress when right next to the terminal
+            const dAllyToObj = Math.hypot(al.x - techObj.x, al.z - techObj.z);
+            if (dAllyToObj < 3.6 && this.p1.alive) {
+              techObj.progress = Math.min(1, techObj.progress + dt * 0.22);
+              if (techObj.progress >= 1) {
+                this.completeObjective(techObj);
+              }
+            }
+          }
+        }
+      }
+
+      const toGoalX = goalX - al.x;
+      const toGoalZ = goalZ - al.z;
+      const goalDist = Math.hypot(toGoalX, toGoalZ);
+      let moved = false;
+
+      if (goalDist > 1.2) {
+        const speed = goalDist > 8 ? 6.4 : 4.2;
+        const stepX = (toGoalX / goalDist) * speed * dt;
+        const stepZ = (toGoalZ / goalDist) * speed * dt;
+        if (!this.isPositionBlocked(al.x + stepX, al.z, 0.44)) {
+          al.x += stepX;
+          moved = true;
+        }
+        if (!this.isPositionBlocked(al.x, al.z + stepZ, 0.44)) {
+          al.z += stepZ;
+          moved = true;
+        }
+        // Subtle anti-stuck warp if player ran very far across the map
+        if (goalDist > 26 && !this.isPositionBlocked(this.p1.x + Math.sin(worldAngle) * 2.2, this.p1.z + Math.cos(worldAngle) * 2.2, 0.45)) {
+          al.x = this.p1.x + Math.sin(worldAngle) * 2.2;
+          al.z = this.p1.z + Math.cos(worldAngle) * 2.2;
+        }
+      }
+
+      if (moved) {
+        al.rig.walkPhase += dt * 9.5;
+        al.rig.leftLeg.rotation.x = Math.sin(al.rig.walkPhase) * 0.48;
+        al.rig.rightLeg.rotation.x = -Math.sin(al.rig.walkPhase) * 0.48;
+      } else {
+        al.rig.leftLeg.rotation.x = 0;
+        al.rig.rightLeg.rotation.x = 0;
+      }
+
+      // Acquire nearest alive enemy or helicopter to shoot
+      let bestEnemy: LocalEnemy | null = null;
+      let bestHeli: HelicopterEntity | null = null;
+      let bestDist = 32;
+
+      for (const en of this.enemies) {
+        if (!en.alive) continue;
+        const d = Math.hypot(en.x - al.x, en.z - al.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestEnemy = en;
+          bestHeli = null;
+        }
+      }
+
+      if (!bestEnemy) {
+        let heliDist = 48;
+        for (const h of this.helicopters) {
+          if (!h.alive) continue;
+          const d = Math.hypot(h.x - al.x, h.z - al.z);
+          if (d < heliDist) {
+            heliDist = d;
+            bestHeli = h;
+          }
+        }
+      }
+
+      if (bestEnemy) {
+        al.yaw = Math.atan2(bestEnemy.x - al.x, bestEnemy.z - al.z);
+        al.fireTimer -= dt;
+        if (al.fireTimer <= 0) {
+          al.fireTimer = 0.65 + Math.random() * 0.55;
+          _rayOrigin.set(al.x, 1.35, al.z);
+          _rayDir.set(bestEnemy.x - al.x, 0, bestEnemy.z - al.z).normalize();
+          _raycaster.set(_rayOrigin, _rayDir);
+          _raycaster.far = bestDist;
+          const blocked = _raycaster.intersectObjects(this.wallMeshes, false).length > 0;
+          if (!blocked) {
+            al.rig.flashTimer = 0.08;
+            ps1Audio.playGunshot('m4', true);
+            const hitProb = Math.max(0.28, 0.72 - bestDist * 0.015);
+            if (Math.random() < hitProb) {
+              const dmg = al.role === 'assault' ? 18 : 14;
+              bestEnemy.hp -= dmg;
+              bestEnemy.alerted = true;
+              this.spawnSpark(new THREE.Vector3(bestEnemy.x, 1.25, bestEnemy.z), 0xa82e24);
+              if (bestEnemy.hp <= 0 && bestEnemy.alive) {
+                bestEnemy.alive = false;
+                this.pushKillFeed(al.name, bestEnemy.isHeavy ? 'COMMANDER' : 'HOSTILE', 'M4-SD');
+              }
+            }
+          }
+        }
+      } else if (bestHeli) {
+        al.yaw = Math.atan2(bestHeli.x - al.x, bestHeli.z - al.z);
+        al.fireTimer -= dt;
+        if (al.fireTimer <= 0) {
+          al.fireTimer = 0.85 + Math.random() * 0.6;
+          al.rig.flashTimer = 0.08;
+          ps1Audio.playGunshot('m4', true);
+          if (Math.random() < 0.6) {
+            bestHeli.hp -= 10;
+            this.spawnSpark(new THREE.Vector3(bestHeli.x, bestHeli.y, bestHeli.z), 0xf2d16b);
+            bestHeli.rig.hpBarFill.scale.x = Math.max(0.01, bestHeli.hp / bestHeli.maxHp);
+            if (bestHeli.hp <= 0 && bestHeli.alive) {
+              bestHeli.alive = false;
+              bestHeli.crashTimer = 0.01;
+              this.spawnExplosion(bestHeli.x, bestHeli.y, bestHeli.z, 2.8);
+              ps1Audio.playExplosion();
+              this.pushKillFeed(al.name, 'GUNSHIP', 'M4-SD');
+            }
+          }
+        }
+      } else if (moved) {
+        al.yaw = Math.atan2(toGoalX, toGoalZ);
+      } else {
+        al.yaw = this.p1.yaw + Math.PI;
+      }
+
+      al.rig.group.position.set(al.x, 0, al.z);
+      al.rig.group.rotation.y = al.yaw;
+    });
   }
 
   private spawnExplosion(x: number, y: number, z: number, scale = 1.6): void {
@@ -2498,6 +2871,7 @@ export class GameEngine {
           this.spawnSpark(new THREE.Vector3(pr.x, 0.2, pr.z), 0xd8c89e);
         }
         this.fxGroup.remove(pr.mesh);
+        this.disposeMesh(pr.mesh);
         this.projectiles.splice(i, 1);
       }
     }
@@ -2513,6 +2887,7 @@ export class GameEngine {
       mat.opacity = (1 - t) * 0.9;
       if (ex.life <= 0) {
         this.fxGroup.remove(ex.mesh);
+        this.disposeMesh(ex.mesh);
         this.explosions.splice(i, 1);
       }
     }
@@ -2563,6 +2938,7 @@ export class GameEngine {
       sp.life -= dt;
       if (sp.life <= 0) {
         this.fxGroup.remove(sp.mesh);
+        this.disposeMesh(sp.mesh);
         this.sparks.splice(i, 1);
         continue;
       }
@@ -2721,6 +3097,7 @@ export class GameEngine {
       score: p.score,
       nearObjective: p.nearObjective,
       objectiveProgress: p.objectiveProgress,
+      objectiveActionLabel: p.objectiveActionLabel,
       x: p.x,
       z: p.z,
       yaw: p.yaw,
@@ -2734,6 +3111,9 @@ export class GameEngine {
     });
     this.helicopters.forEach((h) => {
       if (h.alive) blips.push({ x: h.x, z: h.z, kind: 'enemy' });
+    });
+    this.allies.forEach((a) => {
+      if (a.downTimer <= 0) blips.push({ x: a.x, z: a.z, kind: 'player' });
     });
     this.objectives.forEach((o) => {
       if (!o.done) blips.push({ x: o.x, z: o.z, kind: 'objective' });
@@ -2817,6 +3197,7 @@ export class GameEngine {
 
       if (this.mode === 'campaign' || this.mode === 'splitscreen') {
         this.updateEnemies(dt);
+        this.updateAllies(dt);
         this.updateHelicoptersAndProjectiles(dt);
       }
 
