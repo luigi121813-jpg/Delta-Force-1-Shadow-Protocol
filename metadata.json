@@ -1,0 +1,6 @@
+{
+  "name": "Ashen Sector",
+  "description": "PS1/PS2-era overcast tactical first-person shooter with campaign, online multiplayer, classic split-screen, and custom map editor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

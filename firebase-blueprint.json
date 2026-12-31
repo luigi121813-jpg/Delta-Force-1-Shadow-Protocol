@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "PlayerSave": {
+      "title": "PlayerSave",
+      "description": "Cloud save file storing campaign progress, multiplayer stats, currency, skins, secrets, and achievements for a single player.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this save file.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "callsign": {
+          "type": "string",
+          "description": "In-game operative callsign.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "dCoins": {
+          "type": "integer",
+          "description": "Earned D-coins currency balance."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Total experience points earned."
+        },
+        "totalKills": {
+          "type": "integer",
+          "description": "Total eliminations across campaign and multiplayer."
+        },
+        "totalDeaths": {
+          "type": "integer",
+          "description": "Total deaths across campaign and multiplayer."
+        },
+        "mpKills": {
+          "type": "integer",
+          "description": "Multiplayer eliminations."
+        },
+        "mpDeaths": {
+          "type": "integer",
+          "description": "Multiplayer deaths."
+        },
+        "mpWins": {
+          "type": "integer",
+          "description": "Multiplayer match victories."
+        },
+        "matchesPlayed": {
+          "type": "integer",
+          "description": "Total matches played."
+        },
+        "headshots": {
+          "type": "integer",
+          "description": "Total headshots landed."
+        },
+        "clearedMissions": {
+          "type": "array",
+          "description": "Completed campaign mission numbers (1-40)."
+        },
+        "secretsFound": {
+          "type": "array",
+          "description": "Discovered secret room IDs."
+        },
+        "unlockedSkins": {
+          "type": "array",
+          "description": "Unlocked operator skin IDs."
+        },
+        "unlockedGunSkins": {
+          "type": "array",
+          "description": "Unlocked weapon finish IDs."
+        },
+        "equippedSkin": {
+          "type": "string",
+          "description": "Active operator skin ID.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "equippedGunSkin": {
+          "type": "string",
+          "description": "Active weapon finish ID.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "achievements": {
+          "type": "array",
+          "description": "Unlocked achievement IDs."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last save sync."
+        }
+      },
+      "required": [
+        "ownerId",
+        "callsign",
+        "dCoins",
+        "xp",
+        "totalKills",
+        "totalDeaths",
+        "mpKills",
+        "mpDeaths",
+        "mpWins",
+        "matchesPlayed",
+        "headshots",
+        "clearedMissions",
+        "secretsFound",
+        "unlockedSkins",
+        "unlockedGunSkins",
+        "equippedSkin",
+        "equippedGunSkin",
+        "achievements",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII operative combat statistics for the shared multiplayer leaderboard.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Operative callsign displayed on the leaderboard.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "kills": {
+          "type": "integer",
+          "description": "Total eliminations."
+        },
+        "deaths": {
+          "type": "integer",
+          "description": "Total deaths."
+        },
+        "kd": {
+          "type": "number",
+          "description": "Computed kill/death ratio."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total multiplayer wins."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Total experience points."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Operative level derived from XP."
+        },
+        "missionsCleared": {
+          "type": "integer",
+          "description": "Count of completed campaign missions."
+        },
+        "secretsFound": {
+          "type": "integer",
+          "description": "Count of discovered secret rooms."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "kills",
+        "deaths",
+        "kd",
+        "wins",
+        "xp",
+        "level",
+        "missionsCleared",
+        "secretsFound",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerSave"
+      },
+      "description": "Private persistent cloud save document scoped strictly to the owning authenticated user."
+    },
+    "/leaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Public non-PII leaderboard entries writable only by their owning authenticated user."
+    }
+  }
+}

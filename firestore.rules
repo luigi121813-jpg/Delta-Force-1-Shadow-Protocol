@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNonNegInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function isValidIntList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is int);
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidPlayerSave(data) {
+      return data.keys().hasAll([
+          'ownerId', 'callsign', 'dCoins', 'xp', 'totalKills', 'totalDeaths',
+          'mpKills', 'mpDeaths', 'mpWins', 'matchesPlayed', 'headshots',
+          'clearedMissions', 'secretsFound', 'unlockedSkins', 'unlockedGunSkins',
+          'equippedSkin', 'equippedGunSkin', 'achievements', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'callsign', 'dCoins', 'xp', 'totalKills', 'totalDeaths',
+          'mpKills', 'mpDeaths', 'mpWins', 'matchesPlayed', 'headshots',
+          'clearedMissions', 'secretsFound', 'unlockedSkins', 'unlockedGunSkins',
+          'equippedSkin', 'equippedGunSkin', 'achievements', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.callsign, 1, 16)
+        && isValidNonNegInt(data.dCoins, 1000000)
+        && isValidNonNegInt(data.xp, 10000000)
+        && isValidNonNegInt(data.totalKills, 1000000)
+        && isValidNonNegInt(data.totalDeaths, 1000000)
+        && isValidNonNegInt(data.mpKills, 1000000)
+        && isValidNonNegInt(data.mpDeaths, 1000000)
+        && isValidNonNegInt(data.mpWins, 100000)
+        && isValidNonNegInt(data.matchesPlayed, 500000)
+        && isValidNonNegInt(data.headshots, 1000000)
+        && isValidIntList(data.clearedMissions, 40)
+        && isValidStringList(data.secretsFound, 10)
+        && isValidStringList(data.unlockedSkins, 20)
+        && isValidStringList(data.unlockedGunSkins, 20)
+        && isValidString(data.equippedSkin, 1, 40)
+        && isValidString(data.equippedGunSkin, 1, 40)
+        && isValidStringList(data.achievements, 40)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'kills', 'deaths', 'kd', 'wins',
+          'xp', 'level', 'missionsCleared', 'secretsFound', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'kills', 'deaths', 'kd', 'wins',
+          'xp', 'level', 'missionsCleared', 'secretsFound', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.name, 1, 16)
+        && isValidNonNegInt(data.kills, 1000000)
+        && isValidNonNegInt(data.deaths, 1000000)
+        && (data.kd is number && data.kd >= 0 && data.kd <= 1000000)
+        && isValidNonNegInt(data.wins, 100000)
+        && isValidNonNegInt(data.xp, 10000000)
+        && isValidNonNegInt(data.level, 50000)
+        && isValidNonNegInt(data.missionsCleared, 40)
+        && isValidNonNegInt(data.secretsFound, 10)
+        && data.updatedAt == request.time;
+    }
+
+    // Private per-user cloud save file (no PII, no list, owner only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPlayerSave(incoming());
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPlayerSave(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'callsign', 'dCoins', 'xp', 'totalKills', 'totalDeaths',
+          'mpKills', 'mpDeaths', 'mpWins', 'matchesPlayed', 'headshots',
+          'clearedMissions', 'secretsFound', 'unlockedSkins', 'unlockedGunSkins',
+          'equippedSkin', 'equippedGunSkin', 'achievements', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Shared non-PII leaderboard entries (readable publicly, writable only by owner)
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if resource.data.kills >= 0 && request.query.limit <= 50;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming());
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'kills', 'deaths', 'kd', 'wins',
+          'xp', 'level', 'missionsCleared', 'secretsFound', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}
